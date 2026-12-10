@@ -72,6 +72,7 @@ export interface OrganizerPublic {
   createdAt: string;
   maxCourses?: number | null; // Jatah maksimal course (angka atau null/undefined = Unlimited)
   expiresAt?: string | null;  // Masa aktif akun (ISO string atau null = Lifetime)
+  canPrintMap?: boolean;      // Opsi hak akses fitur Cetak & Download Peta Orienteering (dikontrol oleh Superadmin)
 }
 
 export enum CourseRaceMode {

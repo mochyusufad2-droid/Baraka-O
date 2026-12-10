@@ -519,6 +519,7 @@ export default function OrganizerDashboard({
   const [orgMaxCoursesInput, setOrgMaxCoursesInput] = useState<string>('3');
   const [orgIsUnlimited, setOrgIsUnlimited] = useState<boolean>(false);
   const [orgDurationMonths, setOrgDurationMonths] = useState<string>('3');
+  const [orgCanPrintMap, setOrgCanPrintMap] = useState<boolean>(false);
   const [selectedEditOrg, setSelectedEditOrg] = useState<OrganizerPublic | null>(null);
   const [orgManageMsg, setOrgManageMsg] = useState<string | null>(null);
   const [resetPinOrgId, setResetPinOrgId] = useState<string | null>(null);
@@ -598,6 +599,7 @@ export default function OrganizerDashboard({
         `• *Username Login:* ${org.username}`,
         `• *Password Login:* ${savedPass || '(Sesuai password yang didaftarkan)'}`,
         `• *Kuota Course:* ${quotaLabel}`,
+        `• *Fitur Cetak Peta Orienteering:* ${org.canPrintMap ? 'Aktif (Diberi Akses)' : 'Tidak Termasuk'}`,
         `• *Masa Aktif:* ${expLabel}`,
         ``,
         `*Link Login Aplikasi:*`,
@@ -2776,6 +2778,7 @@ export default function OrganizerDashboard({
             ? null
             : Math.max(1, parseInt(orgMaxCoursesInput, 10) || 1),
           durationMonths: orgDurationMonths,
+          canPrintMap: orgCanPrintMap,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -2803,12 +2806,47 @@ export default function OrganizerDashboard({
       setOrgMaxCoursesInput('3');
       setOrgIsUnlimited(false);
       setOrgDurationMonths('3');
+      setOrgCanPrintMap(false);
       showTemporarySuccess(
         `Akun Organizer "${data.organizer?.name}" (${data.organizer?.code} / Username: ${data.organizer?.username}) berhasil dibuat!`
       );
       await fetchDashboard();
     } catch {
       setOrgManageMsg('Kesalahan jaringan saat membuat akun Organizer.');
+    }
+  };
+
+  // Superadmin: Toggle Izin Fitur Cetak Peta Orienteering Organizer
+  const handleToggleOrganizerPrintMap = async (org: OrganizerPublic) => {
+    if (!token) return;
+    try {
+      const nextCanPrint = !Boolean(org.canPrintMap);
+      const res = await fetch(`/api/organizer/accounts/${org.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ canPrintMap: nextCanPrint }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Gagal mengubah izin cetak peta Organizer.');
+        return;
+      }
+      if (data.organizerBackup) {
+        mergeAndSaveOrganizerVaultBackup({
+          organizers: [data.organizerBackup],
+        });
+      }
+      showTemporarySuccess(
+        `Izin Cetak Peta untuk Organizer "${org.name}" diubah menjadi ${
+          nextCanPrint ? 'DIBERI AKSES (AKTIF)' : 'TIDAK DIBERI AKSES'
+        }.`
+      );
+      await fetchDashboard();
+    } catch {
+      setErrorMsg('Kesalahan jaringan saat memperbarui izin cetak peta Organizer.');
     }
   };
 
@@ -4985,15 +5023,17 @@ export default function OrganizerDashboard({
                     </>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => setPrintMapCourse(effectiveSelectedCourse)}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold text-xs shadow-lg shadow-fuchsia-500/15 transition cursor-pointer"
-                    title="Cetak atau Download Peta Orienteering (A5 / A4 / A3 lengkap dengan Legenda, Skala, & Deskripsi Pos)"
-                  >
-                    <MapIcon className="w-4 h-4" />
-                    Cetak Peta
-                  </button>
+                  {(isSuperAdminUser || Boolean(dashboard?.currentOrganizer?.canPrintMap)) && (
+                    <button
+                      type="button"
+                      onClick={() => setPrintMapCourse(effectiveSelectedCourse)}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold text-xs shadow-lg shadow-fuchsia-500/15 transition cursor-pointer"
+                      title="Cetak atau Download Peta Orienteering (A5 / A4 / A3 lengkap dengan Legenda, Skala, & Deskripsi Pos)"
+                    >
+                      <MapIcon className="w-4 h-4" />
+                      Cetak Peta
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -5441,7 +5481,11 @@ export default function OrganizerDashboard({
                 onUpdateFinishLocation={handleUpdateFinishLocation}
                 onSelectCheckpointForEdit={handleSelectCheckpointForEdit}
                 onDragCheckpointCoordinates={handleDragCheckpointCoordinates}
-                onOpenPrintMap={() => setPrintMapCourse(effectiveSelectedCourse)}
+                onOpenPrintMap={
+                  isSuperAdminUser || Boolean(dashboard?.currentOrganizer?.canPrintMap)
+                    ? () => setPrintMapCourse(effectiveSelectedCourse)
+                    : undefined
+                }
               />
 
               {/* Form Tambah / Edit Checkpoint (Hanya muncul jika tidak dalam Mode Pantau Read-Only) */}
@@ -7123,6 +7167,27 @@ export default function OrganizerDashboard({
                   )}
                 </div>
 
+                {/* Opsi Hak Akses Fitur Cetak Peta Orienteering */}
+                <div className="p-3 rounded-lg bg-fuchsia-950/25 border border-fuchsia-500/30 space-y-1.5">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="text-xs font-semibold text-fuchsia-200 flex items-center gap-1.5">
+                      <MapIcon className="w-3.5 h-3.5 text-fuchsia-400" />
+                      <span>Izin Fitur Cetak Peta Orienteering</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={orgCanPrintMap}
+                      onChange={(e) => setOrgCanPrintMap(e.target.checked)}
+                      className="rounded border-slate-700 accent-fuchsia-500 h-4 w-4"
+                    />
+                  </label>
+                  <p className="text-[11px] text-slate-400 leading-snug">
+                    {orgCanPrintMap
+                      ? '✅ Organizer diberi akses menu Cetak & Download Peta Orienteering (ISSOM).'
+                      : '🔒 Menu Cetak Peta tidak ditampilkan di dashboard Organizer ini.'}
+                  </p>
+                </div>
+
                 {orgManageMsg && (
                   <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
                     {orgManageMsg}
@@ -7264,6 +7329,21 @@ export default function OrganizerDashboard({
                                 Masa Aktif: {formatExpirationStatus(org.expiresAt).label}
                               </span>
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleOrganizerPrintMap(org)}
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10px] font-mono font-bold transition cursor-pointer ${
+                                org.canPrintMap
+                                  ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200 hover:bg-fuchsia-500/30'
+                                  : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                              }`}
+                              title="Klik untuk mengaktifkan / menonaktifkan akses menu Cetak Peta Orienteering bagi Organizer ini"
+                            >
+                              <MapIcon className="w-3 h-3" />
+                              <span>
+                                Cetak Peta: {org.canPrintMap ? 'Diberi Akses ✓' : 'Nonaktif'}
+                              </span>
+                            </button>
                           </div>
                         </div>
 

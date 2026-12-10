@@ -1581,6 +1581,7 @@ function toPublicOrganizer(o: StoredOrganizer): OrganizerPublic {
     createdAt: o.createdAt,
     maxCourses: o.maxCourses !== undefined ? o.maxCourses : null,
     expiresAt: o.expiresAt || null,
+    canPrintMap: Boolean(o.canPrintMap),
   };
 }
 
@@ -1596,6 +1597,7 @@ function getSuperAdminPublicProfile(): OrganizerPublic {
     createdAt: '2026-01-01T00:00:00.000Z',
     maxCourses: null,
     expiresAt: null,
+    canPrintMap: true,
   };
 }
 
@@ -3042,6 +3044,7 @@ app.post('/api/organizer/accounts', requireSuperAdmin, async (req, res) => {
     maxCourses,
     durationMonths,
     expiresAt,
+    canPrintMap,
   } = req.body as {
     name?: string;
     username?: string;
@@ -3051,6 +3054,7 @@ app.post('/api/organizer/accounts', requireSuperAdmin, async (req, res) => {
     maxCourses?: number | string | null;
     durationMonths?: number | string | null;
     expiresAt?: string | null;
+    canPrintMap?: boolean;
   };
 
   const rawPassword = String(password || pin || '').trim();
@@ -3133,6 +3137,7 @@ app.post('/api/organizer/accounts', requireSuperAdmin, async (req, res) => {
     pinSalt: salt,
     maxCourses: parsedMaxCourses,
     expiresAt: computedExpiresAt,
+    canPrintMap: Boolean(canPrintMap),
   };
 
   db.organizers.push(newOrganizer);
@@ -3163,6 +3168,7 @@ app.put('/api/organizer/accounts/:organizerId', requireSuperAdmin, async (req, r
     maxCourses,
     durationMonths,
     expiresAt,
+    canPrintMap,
   } = req.body as {
     name?: string;
     username?: string;
@@ -3173,6 +3179,7 @@ app.put('/api/organizer/accounts/:organizerId', requireSuperAdmin, async (req, r
     maxCourses?: number | string | null;
     durationMonths?: number | string | null;
     expiresAt?: string | null;
+    canPrintMap?: boolean;
   };
 
   if (name !== undefined && name.trim()) {
@@ -3200,6 +3207,9 @@ app.put('/api/organizer/accounts/:organizerId', requireSuperAdmin, async (req, r
   }
   if (typeof isActive === 'boolean') {
     target.isActive = isActive;
+  }
+  if (typeof canPrintMap === 'boolean') {
+    target.canPrintMap = canPrintMap;
   }
 
   const rawNewPass = newPassword !== undefined

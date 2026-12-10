@@ -79064,7 +79064,8 @@ function toPublicOrganizer(o) {
     isActive: o.isActive !== false,
     createdAt: o.createdAt,
     maxCourses: o.maxCourses !== void 0 ? o.maxCourses : null,
-    expiresAt: o.expiresAt || null
+    expiresAt: o.expiresAt || null,
+    canPrintMap: Boolean(o.canPrintMap)
   };
 }
 function getSuperAdminPublicProfile() {
@@ -79078,7 +79079,8 @@ function getSuperAdminPublicProfile() {
     isActive: true,
     createdAt: "2026-01-01T00:00:00.000Z",
     maxCourses: null,
-    expiresAt: null
+    expiresAt: null,
+    canPrintMap: true
   };
 }
 function resolveOrganizerAuth(token) {
@@ -80136,7 +80138,8 @@ app.post("/api/organizer/accounts", requireSuperAdmin, async (req, res) => {
     password,
     maxCourses,
     durationMonths,
-    expiresAt
+    expiresAt,
+    canPrintMap
   } = req.body;
   const rawPassword = String(password || pin || "").trim();
   if (!name4 || !name4.trim() || rawPassword.length < 6) {
@@ -80191,7 +80194,8 @@ app.post("/api/organizer/accounts", requireSuperAdmin, async (req, res) => {
     pinHash: hash,
     pinSalt: salt,
     maxCourses: parsedMaxCourses,
-    expiresAt: computedExpiresAt
+    expiresAt: computedExpiresAt,
+    canPrintMap: Boolean(canPrintMap)
   };
   db.organizers.push(newOrganizer);
   saveDb(db);
@@ -80217,7 +80221,8 @@ app.put("/api/organizer/accounts/:organizerId", requireSuperAdmin, async (req, r
     newPassword,
     maxCourses,
     durationMonths,
-    expiresAt
+    expiresAt,
+    canPrintMap
   } = req.body;
   if (name4 !== void 0 && name4.trim()) {
     target.name = name4.trim();
@@ -80243,6 +80248,9 @@ app.put("/api/organizer/accounts/:organizerId", requireSuperAdmin, async (req, r
   }
   if (typeof isActive === "boolean") {
     target.isActive = isActive;
+  }
+  if (typeof canPrintMap === "boolean") {
+    target.canPrintMap = canPrintMap;
   }
   const rawNewPass = newPassword !== void 0 ? String(newPassword).trim() : newPin !== void 0 ? String(newPin).trim() : "";
   if (rawNewPass !== "") {

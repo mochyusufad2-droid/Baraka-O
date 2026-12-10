@@ -10,6 +10,7 @@ import {
   Lock,
   Clock,
   Sparkles,
+  Map as MapIcon,
 } from 'lucide-react';
 import { OrganizerPublic } from '../../types';
 
@@ -42,6 +43,9 @@ export function EditOrganizerQuotaModal({
   );
   const [newPin, setNewPin] = useState<string>('');
   const [isActive, setIsActive] = useState<boolean>(organizer.isActive !== false);
+  const [canPrintMap, setCanPrintMap] = useState<boolean>(
+    Boolean(organizer.canPrintMap)
+  );
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -86,6 +90,7 @@ export function EditOrganizerQuotaModal({
     try {
       const payload: Record<string, any> = {
         isActive,
+        canPrintMap,
       };
 
       // 1. Quota Course
@@ -305,7 +310,35 @@ export function EditOrganizerQuotaModal({
             </div>
           </div>
 
-          {/* BAGIAN 3: STATUS AKTIF / BEKUKAN & RESET PIN */}
+          {/* BAGIAN 3: HAK AKSES FITUR CETAK PETA ORIENTEERING (ISSOM) */}
+          <div className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-950/20 p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label className="font-bold text-fuchsia-200 flex items-center gap-1.5">
+                <MapIcon className="w-4 h-4 text-fuchsia-400" />
+                <span>Izin Fitur Cetak &amp; Download Peta Orienteering</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={canPrintMap}
+                  onChange={(e) => setCanPrintMap(e.target.checked)}
+                  className="rounded border-slate-700 accent-fuchsia-500 h-4 w-4"
+                />
+                <span
+                  className={`font-bold ${
+                    canPrintMap ? 'text-emerald-300' : 'text-slate-400'
+                  }`}
+                >
+                  {canPrintMap ? 'Diberi Akses (Aktif)' : 'Tidak Diberi Akses'}
+                </span>
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Jika tidak dicentang, tombol &amp; menu <strong>Cetak Peta Orienteering</strong> tidak akan muncul di dashboard Organizer ini.
+            </p>
+          </div>
+
+          {/* BAGIAN 4: STATUS AKTIF / BEKUKAN & RESET PIN */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-1.5">
               <label className="font-bold text-slate-200">Status Akses Akun</label>
