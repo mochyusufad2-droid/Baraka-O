@@ -5,6 +5,7 @@ import {
   Crosshair,
   Layers,
   Lock,
+  Printer,
   RotateCcw,
   Search,
   Unlock,
@@ -37,6 +38,7 @@ interface CourseMapPlannerProps {
     lat: number,
     lng: number
   ) => Promise<void>;
+  onOpenPrintMap?: () => void;
 }
 
 const TILE_LAYERS: Record<
@@ -197,6 +199,7 @@ export function CourseMapPlanner({
   onUpdateFinishLocation,
   onSelectCheckpointForEdit,
   onDragCheckpointCoordinates,
+  onOpenPrintMap,
 }: CourseMapPlannerProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -916,29 +919,42 @@ export function CourseMapPlanner({
           </span>
         </div>
 
-        {/* Pilihan Layer Peta */}
-        <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs">
-          <Layers className="w-3.5 h-3.5 text-amber-400 ml-1" />
-          {(
-            [
-              { id: 'STREET', label: 'Jalan' },
-              { id: 'SATELLITE', label: 'Satelit' },
-              { id: 'TOPO', label: 'Topo' },
-            ] as Array<{ id: MapTileStyle; label: string }>
-          ).map((layer) => (
+        {/* Pilihan Layer Peta + Tombol Cetak / Download Peta Orienteering */}
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenPrintMap && (
             <button
-              key={layer.id}
               type="button"
-              onClick={() => setTileStyle(layer.id)}
-              className={`px-2 py-1 rounded-md font-medium transition cursor-pointer ${
-                tileStyle === layer.id
-                  ? 'bg-amber-500 text-slate-950 font-bold'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
+              onClick={onOpenPrintMap}
+              className="px-2.5 py-1.5 rounded-lg bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-fuchsia-200 border border-fuchsia-500/40 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+              title="Cetak atau Download Peta Orienteering (A5 / A4 / A3 lengkap dengan Legenda, Skala, & Deskripsi Pos)"
             >
-              {layer.label}
+              <Printer className="w-3.5 h-3.5 text-fuchsia-300" />
+              <span>Cetak / Download Peta</span>
             </button>
-          ))}
+          )}
+          <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs">
+            <Layers className="w-3.5 h-3.5 text-amber-400 ml-1" />
+            {(
+              [
+                { id: 'STREET', label: 'Jalan' },
+                { id: 'SATELLITE', label: 'Satelit' },
+                { id: 'TOPO', label: 'Topo' },
+              ] as Array<{ id: MapTileStyle; label: string }>
+            ).map((layer) => (
+              <button
+                key={layer.id}
+                type="button"
+                onClick={() => setTileStyle(layer.id)}
+                className={`px-2 py-1 rounded-md font-medium transition cursor-pointer ${
+                  tileStyle === layer.id
+                    ? 'bg-amber-500 text-slate-950 font-bold'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {layer.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

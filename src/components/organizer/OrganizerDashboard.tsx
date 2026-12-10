@@ -59,6 +59,7 @@ import {
   ValidationMethod,
 } from '../../types';
 import { BulkQrPrintModal, CourseInfoSheetModal } from './QrPrintModals';
+import { OrienteeringMapPrintModal } from './OrienteeringMapPrintModal';
 import { CourseMapPlanner } from './CourseMapPlanner';
 import {
   LiveMonitoringMap,
@@ -319,6 +320,7 @@ export default function OrganizerDashboard({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [bulkPrintCourse, setBulkPrintCourse] = useState<Course | null>(null);
   const [infoSheetCourse, setInfoSheetCourse] = useState<Course | null>(null);
+  const [printMapCourse, setPrintMapCourse] = useState<Course | null>(null);
   const [isSuperAdminEmergencyMode, setIsSuperAdminEmergencyMode] =
     useState<boolean>(false);
   const [isConfirmEmergencyOpen, setIsConfirmEmergencyOpen] =
@@ -4985,6 +4987,16 @@ export default function OrganizerDashboard({
 
                   <button
                     type="button"
+                    onClick={() => setPrintMapCourse(effectiveSelectedCourse)}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold text-xs shadow-lg shadow-fuchsia-500/15 transition cursor-pointer"
+                    title="Cetak atau Download Peta Orienteering (A5 / A4 / A3 lengkap dengan Legenda, Skala, & Deskripsi Pos)"
+                  >
+                    <MapIcon className="w-4 h-4" />
+                    Cetak Peta
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setBulkPrintCourse(effectiveSelectedCourse)}
                     className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/10 transition cursor-pointer"
                   >
@@ -5429,6 +5441,7 @@ export default function OrganizerDashboard({
                 onUpdateFinishLocation={handleUpdateFinishLocation}
                 onSelectCheckpointForEdit={handleSelectCheckpointForEdit}
                 onDragCheckpointCoordinates={handleDragCheckpointCoordinates}
+                onOpenPrintMap={() => setPrintMapCourse(effectiveSelectedCourse)}
               />
 
               {/* Form Tambah / Edit Checkpoint (Hanya muncul jika tidak dalam Mode Pantau Read-Only) */}
@@ -7730,6 +7743,14 @@ export default function OrganizerDashboard({
         <CourseInfoSheetModal
           course={infoSheetCourse}
           onClose={() => setInfoSheetCourse(null)}
+        />
+      )}
+
+      {/* Modal Cetak & Download Peta Orienteering Standar IOF (A5 / A5 2-up di A4 / A4 / A3) */}
+      {printMapCourse && (
+        <OrienteeringMapPrintModal
+          course={printMapCourse}
+          onClose={() => setPrintMapCourse(null)}
         />
       )}
 
