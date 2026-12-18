@@ -645,11 +645,32 @@ export function mergeAndSaveOrganizerVaultBackup(
     for (const o of incoming.organizers) {
       if (o && o.id && !deletedOrganizerSet.has(o.id)) {
         const prev = orgMap.get(o.id);
+        if (!prev) {
+          orgMap.set(o.id, o);
+          continue;
+        }
+        const prevPwdMs =
+          Date.parse(prev.passwordUpdatedAt || prev.updatedAt || prev.createdAt || '') || 0;
+        const incPwdMs =
+          Date.parse(o.passwordUpdatedAt || o.updatedAt || o.createdAt || '') || 0;
+        const prevUpdMs = Date.parse(prev.updatedAt || prev.createdAt || '') || 0;
+        const incUpdMs = Date.parse(o.updatedAt || o.createdAt || '') || 0;
+
+        const useIncomingPassword =
+          !prev.pinHash || (Boolean(o.pinHash && o.pinSalt) && incPwdMs >= prevPwdMs);
+        const baseOrg = incUpdMs >= prevUpdMs ? { ...prev, ...o } : { ...o, ...prev };
+
         orgMap.set(o.id, {
-          ...(prev || {}),
-          ...o,
-          pinHash: o.pinHash || prev?.pinHash || '',
-          pinSalt: o.pinSalt || prev?.pinSalt || '',
+          ...baseOrg,
+          pinHash: useIncomingPassword ? o.pinHash || prev.pinHash || '' : prev.pinHash,
+          pinSalt: useIncomingPassword ? o.pinSalt || prev.pinSalt || '' : prev.pinSalt,
+          passwordUpdatedAt: useIncomingPassword
+            ? o.passwordUpdatedAt || prev.passwordUpdatedAt
+            : prev.passwordUpdatedAt,
+          updatedAt:
+            incUpdMs >= prevUpdMs
+              ? o.updatedAt || prev.updatedAt
+              : prev.updatedAt,
         });
       }
     }

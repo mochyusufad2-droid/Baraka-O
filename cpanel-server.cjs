@@ -78646,7 +78646,7 @@ function mergeSessionMonotonicallyServer(current, incoming) {
     relayOverrideAt: incoming.relayOverrideAt || current.relayOverrideAt
   };
 }
-function smartMergeIntoServerDb(targetDb, incoming, authScope) {
+function smartMergeIntoServerDb(targetDb, incoming, authScope, isClientVaultBackup = false) {
   let changed = false;
   const deletedCourseSet = /* @__PURE__ */ new Set([
     ...targetDb.deletedCourseIds || [],
@@ -78702,14 +78702,22 @@ function smartMergeIntoServerDb(targetDb, incoming, authScope) {
     (r) => !deletedCourseSet.has(r.courseId) && !deletedSessionSet.has(r.sessionId) && !deletedParticipantSet.has(r.participantId)
   );
   if (targetDb.reports.length !== beforeReportsLen) changed = true;
-  if (!authScope && incoming.organizerAuth?.pinHash && incoming.organizerAuth?.pinSalt) {
+  if (!authScope && !isClientVaultBackup && incoming.organizerAuth?.pinHash && incoming.organizerAuth?.pinSalt) {
+    const curAuthMs = Date.parse(
+      targetDb.organizerAuth.passwordUpdatedAt || targetDb.organizerAuth.updatedAt || ""
+    ) || 0;
+    const incAuthMs = Date.parse(
+      incoming.organizerAuth.passwordUpdatedAt || incoming.organizerAuth.updatedAt || ""
+    ) || 0;
     const hasPinDiff = incoming.organizerAuth.pinHash !== targetDb.organizerAuth.pinHash;
     const hasUserDiff = Boolean(incoming.organizerAuth.username) && incoming.organizerAuth.username !== targetDb.organizerAuth.username;
-    if (hasPinDiff || hasUserDiff) {
+    if ((hasPinDiff || hasUserDiff) && incAuthMs > curAuthMs) {
       targetDb.organizerAuth = {
         pinHash: incoming.organizerAuth.pinHash,
         pinSalt: incoming.organizerAuth.pinSalt,
-        username: incoming.organizerAuth.username || targetDb.organizerAuth.username || "superadmin"
+        username: incoming.organizerAuth.username || targetDb.organizerAuth.username || "superadmin",
+        updatedAt: incoming.organizerAuth.updatedAt || targetDb.organizerAuth.updatedAt,
+        passwordUpdatedAt: incoming.organizerAuth.passwordUpdatedAt || targetDb.organizerAuth.passwordUpdatedAt
       };
       changed = true;
     }
@@ -78733,30 +78741,58 @@ function smartMergeIntoServerDb(targetDb, incoming, authScope) {
           isActive: rawOrg.isActive !== false,
           createdAt: rawOrg.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
           pinHash: rawOrg.pinHash || fallbackPin.hash,
-          pinSalt: rawOrg.pinSalt || fallbackPin.salt
+          pinSalt: rawOrg.pinSalt || fallbackPin.salt,
+          maxCourses: rawOrg.maxCourses !== void 0 ? rawOrg.maxCourses : null,
+          expiresAt: rawOrg.expiresAt || null,
+          canPrintMap: Boolean(rawOrg.canPrintMap),
+          updatedAt: rawOrg.updatedAt,
+          passwordUpdatedAt: rawOrg.passwordUpdatedAt
         });
         changed = true;
-      } else {
+      } else if (!isClientVaultBackup) {
         const current = targetDb.organizers[existingIdx];
-        if (rawOrg.name && current.name !== rawOrg.name) {
-          current.name = rawOrg.name;
-          changed = true;
+        const curUpdMs = Date.parse(current.updatedAt || current.createdAt || "") || 0;
+        const incUpdMs = Date.parse(rawOrg.updatedAt || rawOrg.createdAt || "") || 0;
+        if (incUpdMs > curUpdMs) {
+          if (rawOrg.name && current.name !== rawOrg.name) {
+            current.name = rawOrg.name;
+            changed = true;
+          }
+          if (rawOrg.username && current.username !== rawOrg.username.toLowerCase()) {
+            current.username = rawOrg.username.toLowerCase();
+            changed = true;
+          }
+          if (rawOrg.organization !== void 0 && current.organization !== rawOrg.organization) {
+            current.organization = rawOrg.organization;
+            changed = true;
+          }
+          if (typeof rawOrg.isActive === "boolean" && current.isActive !== rawOrg.isActive) {
+            current.isActive = rawOrg.isActive;
+            changed = true;
+          }
+          if (rawOrg.maxCourses !== void 0 && current.maxCourses !== rawOrg.maxCourses) {
+            current.maxCourses = rawOrg.maxCourses;
+            changed = true;
+          }
+          if (rawOrg.expiresAt !== void 0 && current.expiresAt !== rawOrg.expiresAt) {
+            current.expiresAt = rawOrg.expiresAt;
+            changed = true;
+          }
+          if (typeof rawOrg.canPrintMap === "boolean" && current.canPrintMap !== rawOrg.canPrintMap) {
+            current.canPrintMap = rawOrg.canPrintMap;
+            changed = true;
+          }
+          if (rawOrg.updatedAt && current.updatedAt !== rawOrg.updatedAt) {
+            current.updatedAt = rawOrg.updatedAt;
+            changed = true;
+          }
         }
-        if (rawOrg.username && current.username !== rawOrg.username) {
-          current.username = rawOrg.username.toLowerCase();
-          changed = true;
-        }
-        if (rawOrg.organization !== void 0 && current.organization !== rawOrg.organization) {
-          current.organization = rawOrg.organization;
-          changed = true;
-        }
-        if (typeof rawOrg.isActive === "boolean" && current.isActive !== rawOrg.isActive) {
-          current.isActive = rawOrg.isActive;
-          changed = true;
-        }
-        if (rawOrg.pinHash && rawOrg.pinSalt && current.pinHash !== rawOrg.pinHash) {
+        const curPwdMs = Date.parse(current.passwordUpdatedAt || current.updatedAt || current.createdAt || "") || 0;
+        const incPwdMs = Date.parse(rawOrg.passwordUpdatedAt || rawOrg.updatedAt || rawOrg.createdAt || "") || 0;
+        if (rawOrg.pinHash && rawOrg.pinSalt && (!current.pinHash || current.pinHash !== rawOrg.pinHash && incPwdMs > curPwdMs)) {
           current.pinHash = rawOrg.pinHash;
           current.pinSalt = rawOrg.pinSalt;
+          current.passwordUpdatedAt = rawOrg.passwordUpdatedAt || rawOrg.updatedAt;
           changed = true;
         }
       }
@@ -79065,7 +79101,9 @@ function toPublicOrganizer(o) {
     createdAt: o.createdAt,
     maxCourses: o.maxCourses !== void 0 ? o.maxCourses : null,
     expiresAt: o.expiresAt || null,
-    canPrintMap: Boolean(o.canPrintMap)
+    canPrintMap: Boolean(o.canPrintMap),
+    updatedAt: o.updatedAt,
+    passwordUpdatedAt: o.passwordUpdatedAt
   };
 }
 function getSuperAdminPublicProfile() {
@@ -79910,7 +79948,7 @@ app.post("/api/organizer/login", organizerLoginLimiter, async (req, res) => {
     return;
   }
   if (vaultBackup && typeof vaultBackup === "object") {
-    if (smartMergeIntoServerDb(db, vaultBackup)) {
+    if (smartMergeIntoServerDb(db, vaultBackup, void 0, true)) {
       saveDb(db);
     }
   }
@@ -80066,6 +80104,7 @@ var handleChangeOrganizerPasswordHandler = async (req, res) => {
       res.status(400).json({ error: "Harap masukkan Username baru atau Password baru yang ingin diubah." });
       return;
     }
+    const nowIso2 = (/* @__PURE__ */ new Date()).toISOString();
     if (cleanNewUsername) {
       if (cleanNewUsername.length < 3) {
         res.status(400).json({ error: "Username Superadmin baru minimal 3 karakter." });
@@ -80085,6 +80124,7 @@ var handleChangeOrganizerPasswordHandler = async (req, res) => {
         return;
       }
       db.organizerAuth.username = cleanNewUsername;
+      db.organizerAuth.updatedAt = nowIso2;
     }
     if (rawNew) {
       if (rawNew.length < 6) {
@@ -80094,8 +80134,11 @@ var handleChangeOrganizerPasswordHandler = async (req, res) => {
       const updated2 = await hashPinAsync(rawNew);
       db.organizerAuth.pinHash = updated2.hash;
       db.organizerAuth.pinSalt = updated2.salt;
+      db.organizerAuth.passwordUpdatedAt = nowIso2;
+      db.organizerAuth.updatedAt = nowIso2;
     }
     saveDb(db);
+    void pushDbToCloudNow(db);
     res.json({
       message: "Kredensial Superadmin (Username/Password) berhasil diperbarui dengan aman.",
       organizer: getSuperAdminPublicProfile()
@@ -80116,10 +80159,18 @@ var handleChangeOrganizerPasswordHandler = async (req, res) => {
     return;
   }
   const updated = await hashPinAsync(rawNew);
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   targetOrg.pinHash = updated.hash;
   targetOrg.pinSalt = updated.salt;
+  targetOrg.passwordUpdatedAt = nowIso;
+  targetOrg.updatedAt = nowIso;
   saveDb(db);
-  res.json({ message: "Password Organizer berhasil diperbarui." });
+  void pushDbToCloudNow(db);
+  res.json({
+    message: "Password Organizer berhasil diperbarui.",
+    organizer: toPublicOrganizer(targetOrg),
+    organizerBackup: targetOrg
+  });
 };
 app.post("/api/organizer/change-pin", requireOrganizer, handleChangeOrganizerPasswordHandler);
 app.post("/api/organizer/change-password", requireOrganizer, handleChangeOrganizerPasswordHandler);
@@ -80182,6 +80233,7 @@ app.post("/api/organizer/accounts", requireSuperAdmin, async (req, res) => {
     }
   }
   const { hash, salt } = await hashPinAsync(cleanPin);
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   const newOrganizer = {
     id: `org-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     code,
@@ -80190,7 +80242,9 @@ app.post("/api/organizer/accounts", requireSuperAdmin, async (req, res) => {
     organization: (organization || "").trim(),
     isSuperAdmin: false,
     isActive: true,
-    createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    passwordUpdatedAt: nowIso,
     pinHash: hash,
     pinSalt: salt,
     maxCourses: parsedMaxCourses,
@@ -80199,6 +80253,7 @@ app.post("/api/organizer/accounts", requireSuperAdmin, async (req, res) => {
   };
   db.organizers.push(newOrganizer);
   saveDb(db);
+  void pushDbToCloudNow(db);
   res.status(201).json({
     organizer: toPublicOrganizer(newOrganizer),
     organizerBackup: newOrganizer,
@@ -80253,6 +80308,7 @@ app.put("/api/organizer/accounts/:organizerId", requireSuperAdmin, async (req, r
     target.canPrintMap = canPrintMap;
   }
   const rawNewPass = newPassword !== void 0 ? String(newPassword).trim() : newPin !== void 0 ? String(newPin).trim() : "";
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   if (rawNewPass !== "") {
     if (rawNewPass.length < 6) {
       res.status(400).json({ error: "Password baru minimal 6 karakter." });
@@ -80261,6 +80317,7 @@ app.put("/api/organizer/accounts/:organizerId", requireSuperAdmin, async (req, r
     const updatedHash = await hashPinAsync(rawNewPass);
     target.pinHash = updatedHash.hash;
     target.pinSalt = updatedHash.salt;
+    target.passwordUpdatedAt = nowIso;
   }
   if (maxCourses !== void 0) {
     if (maxCourses === null || maxCourses === "" || maxCourses === "unlimited") {
@@ -80284,7 +80341,9 @@ app.put("/api/organizer/accounts/:organizerId", requireSuperAdmin, async (req, r
       }
     }
   }
+  target.updatedAt = nowIso;
   saveDb(db);
+  void pushDbToCloudNow(db);
   res.json({
     organizer: toPublicOrganizer(target),
     organizerBackup: target,
@@ -80305,6 +80364,7 @@ app.delete("/api/organizer/accounts/:organizerId", requireSuperAdmin, (req, res)
   const idx = db.organizers.findIndex((o) => o.id === targetId);
   if (idx === -1) {
     saveDb(db);
+    void pushDbToCloudNow(db);
     res.json({
       deletedId: targetId,
       organizers: db.organizers.map(toPublicOrganizer)
@@ -80314,6 +80374,7 @@ app.delete("/api/organizer/accounts/:organizerId", requireSuperAdmin, (req, res)
   const removed = db.organizers[idx];
   db.organizers.splice(idx, 1);
   saveDb(db);
+  void pushDbToCloudNow(db);
   res.json({
     deletedId: removed.id,
     organizers: db.organizers.map(toPublicOrganizer)
@@ -81827,7 +81888,8 @@ app.post("/api/organizer/courses/sync-backup", requireOrganizer, (req, res) => {
       deletedSessionIds: body.deletedSessionIds,
       reports: body.reports
     },
-    auth
+    auth,
+    true
   );
   if (changed) {
     db.courses.forEach((course) => {

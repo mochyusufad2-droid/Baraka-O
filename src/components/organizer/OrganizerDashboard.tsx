@@ -832,6 +832,11 @@ export default function OrganizerDashboard({
         setChangePassLoading(false);
         return;
       }
+      if (data.organizerBackup) {
+        mergeAndSaveOrganizerVaultBackup({
+          organizers: [data.organizerBackup],
+        });
+      }
       setIsChangePasswordOpen(false);
       setChangePassCurrent('');
       setChangePassNew('');
